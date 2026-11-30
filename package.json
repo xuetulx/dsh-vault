@@ -1,7 +1,15 @@
 {
-  "name": "dsh-config-vault",
-  "version": "1.2.1",
+  "name": "dsh-vault",
+  "version": "1.2.2",
   "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/xuetulx/dsh-vault.git"
+  },
+  "homepage": "https://github.com/xuetulx/dsh-vault#readme",
+  "bugs": {
+    "url": "https://github.com/xuetulx/dsh-vault/issues"
+  },
   "type": "module",
   "description": "Backup, vault packaging and restore installer for DSH config environments. Packs the running DSH config root into a self-contained zip with a PowerShell installer; restores into the CURRENT DSH home (never the old recorded paths), pre-backs-up the target, overlays by default (optional exact sync), and protects credentials.",
   "icon": "./icon.svg",

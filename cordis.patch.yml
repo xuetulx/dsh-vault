@@ -7,7 +7,7 @@
 # paths of the machine that created it, but those are provenance only and are
 # never used as restore targets.
 - insert:
-    - id: dsh-config-vault
-      name: 'dsh-config-vault'
+    - id: dsh-vault
+      name: 'dsh-vault'
       config:
         deflateLevel: 1

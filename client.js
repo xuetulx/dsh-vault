@@ -7,7 +7,7 @@
  * directly except through the DSH directory picker service.
  */
 window.__ModuleLoader__.load({
-  id: 'dsh-config-vault',
+  id: 'dsh-vault',
   factory(require) {
     const React = require('react')
     const h = React.createElement

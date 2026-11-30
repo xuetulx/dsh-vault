@@ -12,7 +12,7 @@ import { fileURLToPath } from 'node:url'
 import path from 'node:path'
 
 // Row id must match cordis.patch.yml `id`.
-export const name = 'dsh-config-vault'
+export const name = 'dsh-vault'
 
 // Service readiness is handled by the nested ctx.inject() calls below. Using
 // ctx.get() here would snapshot the service table at apply time: on a restart
