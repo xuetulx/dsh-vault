@@ -1,0 +1,59 @@
+# VERSION_LOG — dsh-config-vault
+
+## v1.2.1 — 2026-11-30
+
+**修复**：外部控制台安装报 `PathTooLongException`（“fully qualified file name must be less than 260 characters”）。
+
+- 根因：外部窗口调用 `install.ps1`，其中 `ZipFile.ExtractToDirectory` 使用 .NET Framework 的 MAX_PATH 限制；备份里的 `profiles/**/node_modules` 深层路径超过 260 字符。
+- 新增 `scripts/install-external-cli.mjs`：复用 `lib/install.js` 的 Node 安装核心（`extractZip` + `previewInstall` + `applyInstall`），Node 的 `fs` 支持长路径；解压、计划、预备份、写入、报告全部与设置页预览一致。
+- `install-console.ps1` 优先通过 `DSH NEXT.exe` + `ELECTRON_RUN_AS_NODE=1` 运行该 CLI，并用 `ProcessStartInfo` 获取真实退出码；找不到 Node 核心时才回退 `install.ps1`（注明长路径限制）。
+- 真实验证：真实 1.4GB vault 在临时目标上 `applied=31682 errors=0`，深路径正常；通过 `DSH NEXT.exe` 以 Node 模式执行同样通过。
+
+## v1.2.0 — 2026-11-30
+
+**功能**：设置页「确认安装」改为**外部命令窗口安装**，从根上避免 DSH/Electron 占用文件。
+
+- 点击确认后，Host 在备份目录写入启动配置 JSON，并通过 `cmd.exe /c start … powershell.exe` 打开一个独立命令窗口（`detached`，不在 DSH 进程树内），然后立即返回提示。
+- 外部窗口执行 `scripts/install-console.ps1`：等待 5 秒 → 优雅关闭 DSH，超时强制结束所有 `DSH NEXT` 进程 → 等文件句柄释放 → 运行 `scripts/install.ps1 -Confirm` → 成功后用 `DSH NEXT.exe` 重新启动 DSH；失败则保留窗口和日志。
+- 安装期间 DSH 已退出，不再有 `Network/Cookies`、LevelDB `LOCK`、session/log 句柄占用；v1.1.2 的占用跳过逻辑仍作为兜底。
+- 新增路由 `POST /api/dsh-config-vault/install/external`；设置页改用它，Agent 工具 `vault_install` 仍保持进程内执行（不关闭当前会话）。
+- 启动方式已实测：`cmd /c start "" powershell.exe -File … -Config …` 能打开真实控制台，脚本结束后窗口自动关闭。
+- 日志：`<备份目录>/install-console-<时间戳>.log`；安装报告仍为 `restore-report-<时间戳>.json`。
+- 版本 `1.2.0`。
+
+## v1.1.2 — 2026-11-30
+
+**修复**：确认安装时报 `EBUSY: resource busy or locked, read`，安装被整体中止。
+
+- 根因：预备份把当前 DSH home 的每个文件直接流式写入 ZIP；运行中的 Chromium 会独占 `electron-user-data/Network/Cookies` 与 LevelDB `LOCK` 文件，读到这些文件即抛 EBUSY，整个安装随之中止。
+- 修复：预备份先完整读取文件再写 ZIP 条目；读不到（EBUSY/EPERM/EACCES/ENOENT）的文件跳过并记录，不再中途写坏 ZIP。对应目标的覆盖/删除动作也一并跳过，保持占用文件原样；其余文件正常加载。
+- 报告新增 `backupSkipped` 与 `skippedLocked`；设置页完成提示会显示跳过数量。
+- 独立安装器 `install.ps1` 同步为逐文件 `ZipArchive` 写入 + 占用跳过。
+- 在本机真实 `C:\Users\Administrator\.dsh` 实测：7,108 个文件、124 MB 预备份 5.1 秒完成，仅跳过 3 个 Chromium 占用文件（Cookies、Local Storage LOCK、Session Storage LOCK）。
+
+## v1.1.1 — 2026-11-30
+
+**修复**：设置页 `/api/dsh-config-vault/*` 返回 404，界面显示 `not found`。
+
+- 根因：`index.js` 在 `apply()` 时用 `ctx.get('webServer')` 取服务快照；本次 DSH 重启时 `webServer` 晚于插件就绪，路由注册分支被静默跳过，设置页拿不到 `/status`。
+- 修复：改用 Cordis 的 `ctx.inject(['webServer'], …)` / `ctx.inject(['tools'], …)` 等待服务就绪（与 `dshmarket` 一致），服务替换时自动重注册；不再依赖 apply 时刻的服务顺序。
+- 客户端：`/api` 返回 404 时给出明确提示（重启 DSH 或重新加载插件后刷新），不再只显示 `not found`。
+- 验证：通过 `plugin_manager` 关闭/启用 `include:dsh-config-vault` 让运行实例重新 apply，四个 `vault_*` 工具 schema 随即刷新；宿主无 config-vault 报错。
+
+## v1.1.0 — 2026-11-30
+
+**变更摘要**：加载备份文件时，目标改为当前运行的 DSH 配置目录；不再使用备份内记录的旧机器路径。
+
+- 新增 `lib/homes.js`：运行时解析 `DSH_HOME` → `DSH_PROCESS_HOME` → `~/.dsh`；打包源与安装目标共用同一套解析。
+- `lib/install.js`：预览/安装接受实时目标；同一目标根合并 process-home/user-home，同路径以 process-home 为准（`skippedConflict`）；拒绝越出目标根的条目；默认覆盖式加载（`keepExtras` 默认 true）；预备份按去重后的目标目录执行；报告记录 `targets` 与仅作溯源的 `sourceHomes`。
+- `lib/routes.js` / `lib/tools.js`：预览不再读取 Config 中的旧 home；状态页新增「安装目标（当前 DSH）」与实时告警；打包源回退到当前 DSH 根。
+- `client.js`：显示当前安装目标与备份内来源；默认勾选「保留当前目录中额外的文件」。
+- `cordis.patch.yml`：删除 `C:/Users/...`、`D:/3.aidata/...` 等机器相关绝对路径。
+- `scripts/install.ps1`：目标只取当前环境；两角色合并与冲突去重；默认覆盖式加载，`-DeleteExtras` 才精确同步；预备份去重；报告记录目标与来源。
+- 测试：`scripts/_test_vault.mjs` 新增“合并到单一当前根 / 旧来源不参与写入 / 冲突优先 process-home / 默认保留现状”断言；`install.ps1` 在 PowerShell 5.1 下实测 dry-run、覆盖、精确同步与仅靠 `DSH_HOME` 解析目标。
+
+**影响范围**：设置页、4 个 Agent 工具、独立安装器；vault 格式仍为 `dsh-config-vault/1`，旧 zip 可直接加载。Host 代码改动需重启 DSH 生效。
+
+## v1.0.0 — 2026-11-30
+
+- 初版：打包 process-home + user-home 为自包含 zip；预览/确认安装；凭证排除与目标侧凭证保护；设置页 UI；独立 PowerShell 安装器。

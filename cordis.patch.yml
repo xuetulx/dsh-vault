@@ -1,0 +1,13 @@
+# dsh-config-vault bundle patch — inserts the Host plugin row into the profile roster.
+# Row id MUST equal the Host plugin's `export const name` in index.js.
+#
+# No machine-specific home path is stored here on purpose. The plugin resolves
+# the RUNNING DSH config root at call time (`DSH_HOME`, then `DSH_PROCESS_HOME`,
+# then `~/.dsh`) for both packing and restoring. A vault records the absolute
+# paths of the machine that created it, but those are provenance only and are
+# never used as restore targets.
+- insert:
+    - id: dsh-config-vault
+      name: 'dsh-config-vault'
+      config:
+        deflateLevel: 1

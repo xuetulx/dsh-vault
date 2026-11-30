@@ -1,0 +1,49 @@
+{
+  "name": "dsh-config-vault",
+  "version": "1.2.1",
+  "license": "MIT",
+  "type": "module",
+  "description": "Backup, vault packaging and restore installer for DSH config environments. Packs the running DSH config root into a self-contained zip with a PowerShell installer; restores into the CURRENT DSH home (never the old recorded paths), pre-backs-up the target, overlays by default (optional exact sync), and protects credentials.",
+  "icon": "./icon.svg",
+  "keywords": ["dsh", "deepseek-harness", "dsh-plugin", "backup", "restore", "migration", "config-vault"],
+  "main": "./index.js",
+  "exports": {
+    ".": "./index.js",
+    "./client": "./client.js",
+    "./package.json": "./package.json",
+    "./locale/*.json": "./locale/*.json",
+    "./icon": "./icon.svg"
+  },
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    },
+    "client": {
+      "inject": [
+        "@deepseek-ai/dsh-client-runtime",
+        "@deepseek-ai/dsh-client-connection",
+        "@deepseek-ai/dsh-client-ui-settings"
+      ],
+      "platform": "web"
+    }
+  },
+  "files": [
+    "index.js",
+    "client.js",
+    "lib",
+    "scripts",
+    "locale",
+    "icon.svg",
+    "cordis.patch.yml",
+    "docs",
+    "README.md",
+    "DESIGN.md",
+    "VERSION_LOG.md"
+  ],
+  "engines": {
+    "node": "^22.19.0 || >=24.0.0"
+  },
+  "peerDependencies": {
+    "@deepseek-ai/dsh-tools": ">=0.1.0-rc.6 <0.3.0-0"
+  }
+}
