@@ -1,5 +1,16 @@
 # VERSION_LOG — dsh-config-vault
 
+## v1.3.0 — 2026-12-15
+
+**适配**：支持 DSH 0.3.0-rc.2 及后续 0.3.x。
+
+- 更新 `engines.dsh` 为 `>=0.3.0-rc.2 <0.4.0-0`，避免新版插件管理器因缺少显式 DSH 版本范围而拒绝启用。
+- 将 `@deepseek-ai/dsh-tools` peer 范围调整为 `>=0.3.0-rc.2 <0.4.0-0`，与当前运行时提供的 0.3.x API 对齐。
+- 核对 0.3.0-rc.2 的 WebServer `register`、Locale 字典注册、Settings 分区插槽及 `defineTool` 执行/渲染接口，现有调用保持兼容。
+- 新增 Host 入口与客户端模块烟雾测试；既有 56 项打包、预览、安装、迁移与凭证保护测试全部通过。
+
+**影响范围**：插件兼容性元数据、版本号与测试；vault 格式及现有工具参数/API 不变。
+
 ## v1.2.1 — 2026-11-30
 
 **修复**：外部控制台安装报 `PathTooLongException`（“fully qualified file name must be less than 260 characters”）。
