@@ -17,12 +17,14 @@ const tgtLive = path.join(root, 'tgt-live')
 const backups = path.join(root, 'backups')
 for (const d of [srcProcess, srcUser, outDir, tgtProcess, tgtUser, tgtLive, backups]) fs.mkdirSync(d, { recursive: true })
 
-// Source homes: normal config, a credential that must NOT be packed, a session (retained)
+// Source homes: normal config, credentials and session state must NOT be packed.
 fs.writeFileSync(path.join(srcProcess, 'settings.yaml'), 'mode: new\n')
 fs.writeFileSync(path.join(srcProcess, 'shared.json'), '{"v":"process"}\n')
 fs.writeFileSync(path.join(srcProcess, '.credentials.yaml'), 'SECRET-SOURCE-SHOULD-NOT-PACK')
 fs.mkdirSync(path.join(srcProcess, 'sessions'))
 fs.writeFileSync(path.join(srcProcess, 'sessions', 'chat.json'), '{"role":"user"}')
+fs.mkdirSync(path.join(srcProcess, 'electron-user-data', 'Network'), { recursive: true })
+fs.writeFileSync(path.join(srcProcess, 'electron-user-data', 'Network', 'Cookies'), 'BROWSER-STATE-MUST-NOT-PACK')
 fs.writeFileSync(path.join(srcUser, 'skill.md'), '# new skill\n')
 fs.writeFileSync(path.join(srcUser, 'shared.json'), '{"v":"user"}\n')
 fs.writeFileSync(path.join(srcUser, 'token.txt'), 'SECRET-TOKEN-SHOULD-NOT-PACK')
@@ -32,6 +34,8 @@ fs.writeFileSync(path.join(tgtProcess, 'settings.yaml'), 'mode: old\n')
 fs.writeFileSync(path.join(tgtProcess, 'extra-old.txt'), 'EXTRA-SHOULD-BE-DELETED')
 fs.writeFileSync(path.join(tgtProcess, '.credentials.yaml'), 'SECRET-TARGET-MUST-REMAIN')
 fs.writeFileSync(path.join(tgtUser, 'token.txt'), 'SECRET-TARGET-TOKEN-MUST-REMAIN')
+fs.mkdirSync(path.join(tgtProcess, 'electron-user-data', 'Network'), { recursive: true })
+fs.writeFileSync(path.join(tgtProcess, 'electron-user-data', 'Network', 'Cookies'), 'BROWSER-STATE-MUST-REMAIN')
 
 // A live single-home target with a file that exists only in the new environment.
 fs.writeFileSync(path.join(tgtLive, 'live-only.txt'), 'KEEP-ME')
@@ -47,14 +51,16 @@ const result = await packVault({
   ],
   installerPath: path.join(here, 'install.ps1'),
   level: 1,
+  includeEnvironment: false,
 })
 assert(fs.existsSync(result.zipPath), 'zip created')
 const mf = result.manifest
-assert(mf.fileCount === 5, `manifest fileCount=5 (got ${mf.fileCount})`)
+assert(mf.fileCount === 4, `manifest fileCount=4 (got ${mf.fileCount})`)
 const entries = mf.files.map((f) => f.entry)
 assert(!entries.some((e) => e.includes('.credentials.yaml')), 'source credential excluded from vault')
 assert(!entries.some((e) => e.endsWith('token.txt')), 'source token excluded from vault')
-assert(entries.some((e) => e.includes('sessions/chat.json')), 'sessions retained')
+assert(!entries.some((e) => e.includes('sessions/chat.json')), 'sessions excluded')
+assert(!entries.some((e) => e.includes('electron-user-data/Network/Cookies')), 'nested browser state excluded')
 assert(mf.homes.every((h) => path.isAbsolute(h.source)), 'manifest records absolute source paths')
 
 // --- Verify zip integrity via the pure-Node reader ---
@@ -64,6 +70,7 @@ assert(listing.includes('manifest.json'), 'zip contains manifest.json')
 assert(listing.includes('install.ps1'), 'zip embeds self-contained installer')
 assert(listing.includes('homes/process-home/settings.yaml'), 'zip contains homes/process-home/settings.yaml')
 assert(!listing.some((e) => e.includes('.credentials.yaml')), 'zip has no credential file')
+assert(!listing.some((e) => e.includes('electron-user-data/Network/Cookies')), 'zip has no browser state')
 
 // --- Preview (zero writes), separate legacy homes, exact sync ---
 const work = path.join(root, 'work')
@@ -87,7 +94,8 @@ assert(fs.readFileSync(path.join(tgtProcess, 'settings.yaml'), 'utf8') === 'mode
 assert(!fs.existsSync(path.join(tgtProcess, 'extra-old.txt')), 'extra file deleted in exact sync')
 assert(fs.readFileSync(path.join(tgtProcess, '.credentials.yaml'), 'utf8') === 'SECRET-TARGET-MUST-REMAIN', 'target credential preserved')
 assert(fs.readFileSync(path.join(tgtUser, 'token.txt'), 'utf8') === 'SECRET-TARGET-TOKEN-MUST-REMAIN', 'target token preserved')
-assert(fs.existsSync(path.join(tgtProcess, 'sessions', 'chat.json')), 'session restored to target')
+assert(fs.readFileSync(path.join(tgtProcess, 'electron-user-data', 'Network', 'Cookies'), 'utf8') === 'BROWSER-STATE-MUST-REMAIN', 'target browser state preserved')
+assert(!fs.existsSync(path.join(tgtProcess, 'sessions', 'chat.json')), 'session state not restored')
 assert(fs.existsSync(applied.reportPath), 'restore-report.json written')
 assert(JSON.parse(fs.readFileSync(applied.reportPath, 'utf8')).sourceHomes.length === 2, 'report keeps sources as provenance only')
 
@@ -118,7 +126,7 @@ assert(fs.readFileSync(path.join(tgtLive, 'live-only.txt'), 'utf8') === 'KEEP-ME
 assert(fs.readFileSync(path.join(tgtLive, 'shared.json'), 'utf8') === '{"v":"process"}\n', 'process-home wins the merged content conflict')
 assert(fs.readFileSync(path.join(tgtLive, 'settings.yaml'), 'utf8') === 'mode: new\n', 'config loaded into the live home')
 assert(fs.existsSync(path.join(tgtLive, 'skill.md')), 'user-home content loaded into the live home')
-assert(fs.existsSync(path.join(tgtLive, 'sessions', 'chat.json')), 'sessions loaded into the live home')
+assert(!fs.existsSync(path.join(tgtLive, 'sessions', 'chat.json')), 'sessions not loaded into the live home')
 
 // --- Runtime resolution uses DSH_HOME, never vault sources ---
 const savedDshHome = process.env.DSH_HOME
@@ -144,16 +152,21 @@ fs.mkdirSync(path.join(srcProcess2, 'lib'), { recursive: true })
 fs.writeFileSync(path.join(srcProcess2, 'lib', 'token-count.js'), 'export const estimateTokens = () => 0\n')
 fs.writeFileSync(path.join(srcProcess2, 'lib', 'token_store.js'), 'export class TokenStore {}\n')
 fs.writeFileSync(path.join(srcProcess2, 'token.yaml'), 'SECRET-SHOULD-STILL-EXCLUDE\n')
+fs.mkdirSync(path.join(srcProcess2, 'node_modules', 'example', 'sessions'), { recursive: true })
+fs.writeFileSync(path.join(srcProcess2, 'node_modules', 'example', 'sessions', 'index.js'), 'export const source = true\\n')
 const srcResult = await packVault({
   outputDir: outDir,
   homes: [{ path: srcProcess2, label: 'process-home', role: 'process' }],
   installerPath: path.join(here, 'install.ps1'),
   level: 1,
+  includeEnvironment: false,
 })
 const srcEntries = srcResult.manifest.files.map((f) => f.entry)
 assert(srcEntries.some((e) => e.endsWith('token-count.js')), 'token-count.js source packed (was wrongly excluded before)')
 assert(srcEntries.some((e) => e.endsWith('token_store.js')), 'token_store.js source packed')
 assert(!srcEntries.some((e) => e.endsWith('token.yaml')), 'real token.yaml credential still excluded')
+
+assert(srcEntries.some((e) => e.endsWith('node_modules/example/sessions/index.js')), 'dependency source sessions directory still packed')
 
 // --- Preview comparison metadata + onDiff policies ---
 const cmpTgt = path.join(root, 'cmp-tgt')

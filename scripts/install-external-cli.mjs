@@ -19,6 +19,7 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { previewInstall, applyInstall } from '../lib/install.js'
+import { collectCurrentEnvironmentBestEffort, collectEnvironment } from '../lib/environment-collect.js'
 
 function parseArgs(argv) {
   const out = {}
@@ -28,11 +29,18 @@ function parseArgs(argv) {
     const key = arg.slice(2)
     const next = argv[i + 1]
     if (next !== undefined && !next.startsWith('--')) {
-      out[key] = next
+      if (out[key] === undefined) out[key] = next
+      else if (Array.isArray(out[key])) out[key].push(next)
+      else out[key] = [out[key], next]
       i++
     } else {
       out[key] = true
     }
+  }
+  if (out.environmentAction && out.environmentAction !== true) {
+    out.environmentAction = Array.isArray(out.environmentAction)
+      ? out.environmentAction
+      : [out.environmentAction]
   }
   return out
 }
@@ -69,16 +77,24 @@ try {
   }
   const keepExtras = args.keepExtras !== 'false'
   const onDiff = ['overwrite', 'delete', 'skip'].includes(args.onDiff) ? args.onDiff : 'overwrite'
+  const environmentActions = Array.isArray(args.environmentAction)
+    ? args.environmentAction.filter((id) => typeof id === 'string' && id)
+    : []
 
   workDir = fs.mkdtempSync(path.join(os.tmpdir(), 'dsh-vault-external-'))
   console.log('[1/3] 正在解压 vault 并生成安装计划（支持长路径）...')
-  const plan = previewInstall({ zipPath, workDir, targetHomes, keepExtras, onDiff })
+  const currentEnvironment = environmentActions.length > 0
+    ? await collectEnvironment()
+    : await collectCurrentEnvironmentBestEffort()
+  const plan = previewInstall({ zipPath, workDir, targetHomes, keepExtras, onDiff, currentEnvironment })
 
   console.log('[2/3] 正在备份当前配置并写入目标目录...')
   const result = await applyInstall(plan, {
     confirm: true,
     expectedHandle: plan.handle,
     backupRoot,
+    currentEnvironment: environmentActions.length > 0 ? await collectEnvironment() : null,
+    environmentActions,
   })
 
   const ok = result.errors.length === 0
@@ -92,6 +108,7 @@ try {
     backupSkipped: (result.backupSkipped || []).length,
     skippedLocked: (result.skippedLocked || []).length,
     reportPath: result.reportPath,
+    environment: result.environment || null,
   }, null, 2))
   process.exitCode = ok ? 0 : 1
 } catch (e) {
