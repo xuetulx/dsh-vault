@@ -64,6 +64,40 @@ plugins/dsh-config-vault/
 
 > `vault_install` 在 Agent 进程内执行，不会关闭当前 DSH；设置页「确认安装」走**外部控制台**，会退出并重启 DSH。需要彻底避免占用时请用设置页。
 
+## Windows 用户环境迁移（v1.4）
+
+Windows 打包默认附带一份**非敏感用户环境清单**（vault 内 `environment/manifest.json`），设置页可关闭“包含非敏感用户环境（Windows）”，也可追加允许收集的环境变量名。收集失败会中止打包，避免产生看似完整但缺少环境的备份。
+
+- **会收集**：用户级环境变量、User PATH、npm/pnpm 用户配置、Git 的非敏感用户配置、运行时存在性，以及受限配置文件中源 DSH home 的路径引用。
+- **不会收集或写入**：sessions、浏览器状态、Cookie、凭证、Token、API Key、代理 URL 中的凭证、私钥、SSH agent、密钥链、HKLM、系统 PATH、服务、UAC 或登录脚本。
+- **安装预览**：环境操作与文件安装分开显示，状态包括 `add`、`conflict`、`unchanged`、`missing-runtime`、`missing-path`、`skip-sensitive`。只有可选操作会默认勾选；冲突、缺失运行时和敏感项不可选。
+- **显式确认**：只有调用方明确传入 `environmentActions`（UI 勾选、工具参数或重复 CLI 参数）才会修改环境。省略该参数时，文件照常安装，环境零写入；旧 vault 没有环境清单时行为不变。
+- **用户作用域**：仅写 HKCU 用户变量、User PATH 和用户 npm/pnpm/Git 配置，不安装软件、不提权。预览带 `stateHash`，应用前重新采集当前状态；状态变化会拒绝写入。
+- **回滚**：首次环境写入前生成 `<备份目录>/environment/environment-rollback.json`；文件重写另有逐文件备份。环境应用失败时保留已完成的文件安装报告，并在错误中返回回滚路径。
+
+已知限制：不迁移凭证，不自动安装 Node/DSH/Git/npm/pnpm/PowerShell，不保证任意第三方工具的路径重写；只处理允许根目录内的受限文本配置。环境变量和 User PATH 的修改通常需要重新登录或重启终端后才能被新进程完全看到。
+
+Agent 工具示例：
+
+```json
+{
+  "handle": "<preview handle>",
+  "confirm": true,
+  "environmentActions": ["env:HTTP_PROXY", "path:user", "config:npm:registry", "config:git:core.autocrlf"]
+}
+```
+
+CLI 示例：
+
+```powershell
+# 打包时关闭环境收集，或追加变量名
+node .\scripts\pack-cli.mjs --no-environment
+node .\scripts\pack-cli.mjs --environment-name MY_SAFE_SETTING
+
+# 安装时重复传入预览中的操作 ID
+node .\scripts\install-cli.mjs --zip <zip> --environment-action env:HTTP_PROXY --environment-action path:user --confirm
+```
+
 ## 用法 B：独立脚本（新机无需装插件）
 
 打包（本机）：
@@ -93,7 +127,7 @@ powershell -ExecutionPolicy Bypass -File .\install.ps1 -Zip <zip> -Confirm
 
 - 文件名：`.credentials.yaml`、`.env`、`.env.*`、`credentials.*`、`token*`、`id_rsa*`、`*.pem`、`*.key`、`*.cert`、`*.pfx`、`*.p12`、`*.keystore`、`*.apikey`
 - 目录段：`.dsh-memory/`、`backups/`
-- `sessions/` 保留但含残留风险（见 docs/DETAIL.md）。
+- 顶层 `sessions/` 默认排除；依赖源码目录中名为 `sessions` 的子目录不因此被误排除。
 
 ## 验证
 
@@ -106,5 +140,4 @@ powershell -ExecutionPolicy Bypass -File .\install.ps1 -Zip <zip> -Confirm
 - `v1.1.1` 起 Host 入口用 `ctx.inject(['webServer'])` 等待服务就绪，不再在 `apply()` 时用 `ctx.get()` 取快照，避免服务晚就绪时路由被永久跳过。
 - `v1.1.2` 起预备份会跳过被其他进程独占的文件（典型是 Chromium 的 `electron-user-data/Network/Cookies` 与 LevelDB `LOCK`），不再因 `EBUSY` 中止整个安装；对应覆盖/删除动作也会跳过并在 `restore-report-*.json` 的 `backupSkipped` / `skippedLocked` 中列出。
 - `v1.2.1` 起外部窗口改用 Node 安装核心，修复 `PathTooLongException`；如果日志仍显示 `ExtractToDirectory`/260 字符，说明回退到了 `install.ps1`，检查 DSH 可执行文件是否能以 `ELECTRON_RUN_AS_NODE=1` 运行。
-
 

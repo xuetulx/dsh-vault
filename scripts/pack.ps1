@@ -10,8 +10,10 @@ param(
   [string]$ProcessHome = $env:DSH_PROCESS_HOME,
   [string]$UserHome = $env:DSH_HOME,
   [Parameter(Mandatory=$true)][string]$OutputDir,
-  [ValidateRange(0,9)][int]$Level = 1,
-  [string]$NodeBin = 'node'
+   [ValidateRange(0,9)][int]$Level = 1,
+   [switch]$IncludeEnvironment = $true,
+   [string[]]$AdditionalEnvironmentNames = @(),
+   [string]$NodeBin = 'node'
 )
 
 $ErrorActionPreference = 'Stop'
@@ -24,6 +26,8 @@ $OutputDir = (Resolve-Path -LiteralPath $OutputDir).Path
 
 $env:DSH_VAULT_OUTPUT_DIR = $OutputDir
 $env:DSH_VAULT_LEVEL = "$Level"
+$env:DSH_VAULT_INCLUDE_ENVIRONMENT = if ($IncludeEnvironment) { '1' } else { '0' }
+$env:DSH_VAULT_ADDITIONAL_ENV_NAMES = ($AdditionalEnvironmentNames -join ',')
 if ($ProcessHome -and (Test-Path -LiteralPath $ProcessHome)) { $env:DSH_VAULT_PROCESS_HOME = (Resolve-Path -LiteralPath $ProcessHome).Path }
 if ($UserHome -and (Test-Path -LiteralPath $UserHome)) { $env:DSH_VAULT_USER_HOME = (Resolve-Path -LiteralPath $UserHome).Path }
 

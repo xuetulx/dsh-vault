@@ -21,6 +21,9 @@
 .PARAMETER DeleteExtras
   Exact sync: delete files in the current DSH folder that are absent from the
   vault (credential files and excluded directories are still preserved).
+.PARAMETER EnvironmentAction
+  Repeatable environment action ID from the install preview, for example
+  env:HTTP_PROXY or path:user. Requires a vault with environment/manifest.json.
 #>
 param(
   [Parameter(Mandatory=$true)][string]$Zip,
@@ -30,7 +33,8 @@ param(
   [switch]$KeepExtras,
   [switch]$DeleteExtras,
   [switch]$WhatIf,
-  [string]$BackupDir
+  [string]$BackupDir,
+  [string[]]$EnvironmentAction
 )
 
 $ErrorActionPreference = 'Stop'
@@ -48,6 +52,9 @@ $SOURCE_EXTS   = @('.js', '.mjs', '.cjs', '.jsx', '.ts', '.mts', '.cts', '.tsx',
 $PREFIX_NAMES  = @('credentials.', 'token', 'id_rsa', '.env.')
 $SUFFIX_NAMES  = @('.pem', '.key', '.cert', '.pfx', '.p12', '.keystore', '.apikey')
 $EXCLUDED_DIRS = @('.dsh-memory', 'backups')
+$EXCLUDED_ROOT_STATE_DIRS = @('sessions')
+$EXCLUDED_STATE_DIRS = @('.ssh', '.gnupg', '.aws', '.azure', '.kube', 'network', 'local storage', 'session storage')
+$EXCLUDED_STATE_FILES = @('cookies', 'cookies-journal', 'login data', 'web data')
 
 function Test-Credential([string]$name) {
   $n = $name.ToLowerInvariant()
@@ -60,6 +67,10 @@ function Test-Credential([string]$name) {
 function Test-ExcludedRel([string]$rel) {
   $parts = $rel -split '/' | Where-Object { $_ }
   foreach ($p in $parts) { if ($EXCLUDED_DIRS -contains $p.ToLowerInvariant()) { return $true } }
+  if ($parts.Count -eq 0) { return $false }
+  if ($EXCLUDED_ROOT_STATE_DIRS -contains $parts[0].ToLowerInvariant()) { return $true }
+  foreach ($p in $parts) { if ($EXCLUDED_STATE_DIRS -contains $p.ToLowerInvariant()) { return $true } }
+  if ($EXCLUDED_STATE_FILES -contains $parts[-1].ToLowerInvariant()) { return $true }
   return $false
 }
 
@@ -211,10 +222,44 @@ foreach ($a in $actions) { $summary[$a.action]++ }
 $mode = if ($deleteExtras) { 'exact-sync (delete extras)' } else { 'overlay (keep extras)' }
 Write-Host ("PLAN[{0}]: create={1} overwrite={2} unchanged={3} delete={4} skippedCredential={5} skippedConflict={6}" -f $mode, $summary.create, $summary.overwrite, $summary.unchanged, $summary.delete, $summary.skippedCredential, $summary.skippedConflict)
 
+$environmentRequestPath = $null
+$environmentRollbackPath = $null
+$environmentResultPath = $null
+$environmentSelected = @()
+if (@($EnvironmentAction).Count -gt 0) {
+  $environmentDir = Join-Path $work 'environment'
+  $environmentManifestPath = Join-Path $environmentDir 'manifest.json'
+  $collectorPath = Join-Path $environmentDir 'collect-environment.ps1'
+  $plannerPath = Join-Path $environmentDir 'environment-plan.ps1'
+  $adapterPath = Join-Path $environmentDir 'adapt-environment.ps1'
+  foreach ($required in @($environmentManifestPath, $collectorPath, $plannerPath, $adapterPath)) {
+    if (-not (Test-Path -LiteralPath $required -PathType Leaf)) { throw "vault 缺少环境同步组件: $required" }
+  }
+  $environmentManifest = Get-Content -LiteralPath $environmentManifestPath -Raw -Encoding UTF8 | ConvertFrom-Json
+  if ($environmentManifest.schema -ne 'dsh-vault-environment/1') { throw '环境清单 schema 不支持' }
+  if (-not $manifest.environment -or $environmentManifest.manifestHash -ne $manifest.environment.manifestHash) {
+    throw '环境清单哈希与 vault 清单不匹配'
+  }
+  $currentEnvironmentText = (& $collectorPath 2>$null | Out-String)
+  if ($LASTEXITCODE -ne 0) { throw '无法采集当前机器环境状态' }
+  $currentEnvironmentPath = Join-Path $work 'environment-current.json'
+  Set-Content -LiteralPath $currentEnvironmentPath -Value $currentEnvironmentText -Encoding UTF8
+  $environmentRequestPath = Join-Path $work 'environment-request.json'
+  $allowedRoots = @($targets['process'])
+  if ($targets['user'] -ne $targets['process']) { $allowedRoots += $targets['user'] }
+  $plannerOutput = & $plannerPath -ManifestPath $environmentManifestPath -CurrentPath $currentEnvironmentPath `
+    -RequestPath $environmentRequestPath -SelectedAction ($EnvironmentAction -join ',') -AllowedRoots $allowedRoots
+  if ($LASTEXITCODE -ne 0) { throw '无法生成环境同步计划' }
+  $environmentPlan = ($plannerOutput | Out-String) | ConvertFrom-Json
+  $environmentSelected = @($environmentPlan.selected)
+  Write-Host ("ENV PLAN: {0}" -f ($environmentSelected -join ', '))
+}
+
 $doWrite = $Confirm -and (-not $WhatIf)
 if (-not $doWrite) {
   Write-Host '[DryRun] 未写入任何文件。加 -Confirm 才会真正安装。'
   $actions | ForEach-Object { '{0,-10} {1}' -f $_.action, $_.rel }
+  if ($environmentSelected.Count -gt 0) { Write-Host '[DryRun] 环境同步未执行。' }
   return
 }
 
@@ -302,6 +347,30 @@ foreach ($a in $actions) {
   }
 }
 
+if ($environmentSelected.Count -gt 0) {
+  if ($errors.Count -gt 0) {
+    [void]$errors.Add([pscustomobject]@{ rel='environment'; action='apply'; error='Skipped because file install reported errors' })
+  } else {
+    $environmentBackupDir = Join-Path $BackupDir ("environment-" + $stamp)
+    New-Item -ItemType Directory -Path $environmentBackupDir -Force | Out-Null
+    $environmentRequestPath = Join-Path $environmentBackupDir 'environment-request.json'
+    Copy-Item -LiteralPath (Join-Path $work 'environment-request.json') -Destination $environmentRequestPath -Force
+    $environmentRollbackPath = Join-Path $environmentBackupDir 'environment-rollback.json'
+    $environmentResultPath = Join-Path $environmentBackupDir 'environment-result.json'
+    $adapterPath = Join-Path $work 'environment/adapt-environment.ps1'
+    $environmentOutput = & powershell.exe -NoProfile -ExecutionPolicy Bypass -File $adapterPath `
+      -RequestFile $environmentRequestPath -ResultFile $environmentResultPath `
+      -RollbackFile $environmentRollbackPath -Confirm 2>&1
+    $environmentCode = $LASTEXITCODE
+    if ($environmentCode -ne 0) {
+      [void]$errors.Add([pscustomobject]@{
+        rel='environment'; action='apply'
+        error=("Environment adapter exited {0}: {1}" -f $environmentCode, (($environmentOutput | Out-String).Trim()))
+      })
+    }
+  }
+}
+
 $sourceHomes = @($manifest.homes | ForEach-Object {
   [pscustomobject]@{ role=$_.role; label=$_.label; source=$_.source }
 })
@@ -315,6 +384,12 @@ $report = [pscustomobject]@{
   summary       = $summary
   applied       = $applied
   errors        = $errors.ToArray()
+  environment   = [pscustomobject]@{
+    selected = $environmentSelected
+    requestFile = $environmentRequestPath
+    rollbackFile = $environmentRollbackPath
+    resultFile = $environmentResultPath
+  }
 }
 $reportPath = Join-Path $BackupDir "restore-report-$stamp.json"
 $report | ConvertTo-Json -Depth 6 | Set-Content -LiteralPath $reportPath -Encoding UTF8

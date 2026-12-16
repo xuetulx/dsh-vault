@@ -24,6 +24,21 @@ window.__ModuleLoader__.load({
         'refresh': '刷新',
         'pack': '打包当前配置',
         'packHint': '把当前运行的 DSH 配置目录打包（凭证按规则排除）。',
+        'includeEnvironment': '包含当前机器环境（默认）',
+        'environmentHint': '仅收集用户级环境变量、用户 PATH、npm/pnpm 与 Git 的部分配置；凭证和密钥类内容会跳过。',
+        'additionalEnvironmentNames': '额外环境变量名（逗号分隔）',
+        'environmentChanges': '环境变更预览',
+        'environmentUnavailable': '当前机器环境读取失败；文件预览仍可用，但无法应用环境变更。',
+        'environmentEmpty': '备份未包含环境信息，或当前环境无需变更。',
+        'environmentSelected': '已选环境变更',
+        'envAdd': '新增',
+        'envConflict': '冲突',
+        'envUnchanged': '相同',
+        'envUpdate': '更新',
+        'envMissingRuntime': '缺少运行时',
+        'envMissingPath': '缺少路径',
+        'envSensitive': '敏感·跳过',
+        'envRuntime': '运行时',
         'loadZip': '选择备份加载文件',
         'preview': '预览安装',
         'apply': '确认安装（外部控制台）',
@@ -62,6 +77,21 @@ window.__ModuleLoader__.load({
         'refresh': 'Refresh',
         'pack': 'Pack current config',
         'packHint': 'Pack the running DSH config folder (credentials excluded by rule).',
+        'includeEnvironment': 'Include current machine environment (default)',
+        'environmentHint': 'Collects user environment variables, user PATH, and selected npm/pnpm/Git settings; credentials and secrets are skipped.',
+        'additionalEnvironmentNames': 'Additional environment names (comma-separated)',
+        'environmentChanges': 'Environment change preview',
+        'environmentUnavailable': 'Could not read the current machine environment; file preview still works, but environment changes are unavailable.',
+        'environmentEmpty': 'The vault has no environment data, or no environment changes are needed.',
+        'environmentSelected': 'Selected environment changes',
+        'envAdd': 'add',
+        'envConflict': 'conflict',
+        'envUnchanged': 'identical',
+        'envUpdate': 'update',
+        'envMissingRuntime': 'missing runtime',
+        'envMissingPath': 'missing path',
+        'envSensitive': 'sensitive · skipped',
+        'envRuntime': 'runtime',
         'loadZip': 'Choose backup file to load',
         'preview': 'Preview install',
         'apply': 'Confirm install (external console)',
@@ -110,6 +140,13 @@ window.__ModuleLoader__.load({
       try { data = JSON.parse(text) } catch { data = { ok: false, error: text || ('HTTP ' + res.status) } }
       if (!res.ok || data.ok === false) throw new Error(data.error || ('HTTP ' + res.status))
       return data
+    }
+
+    function parseAdditionalEnvironmentNames(value) {
+      return [...new Set(String(value || '')
+        .split(/[,，\n]/)
+        .map((name) => name.trim())
+        .filter(Boolean))]
     }
 
     function makePicker(ctx) {
@@ -171,6 +208,9 @@ window.__ModuleLoader__.load({
       const [zipPath, setZipPath] = useState('')
       const [keepExtras, setKeepExtras] = useState(true)
       const [onDiff, setOnDiff] = useState('overwrite')
+      const [includeEnvironment, setIncludeEnvironment] = useState(true)
+      const [additionalEnvironmentNames, setAdditionalEnvironmentNames] = useState('')
+      const [selectedEnvironmentIds, setSelectedEnvironmentIds] = useState([])
       const [previewPlan, setPreviewPlan] = useState(null)
       const [busy, setBusy] = useState(false)
       const [error, setError] = useState('')
@@ -182,6 +222,8 @@ window.__ModuleLoader__.load({
           const s = await api('GET', '/status')
           setStatus(s)
           setOutputDir(s.outputDir || '')
+          setIncludeEnvironment(s.settings?.includeEnvironment !== false)
+          setAdditionalEnvironmentNames((s.settings?.additionalEnvironmentNames || []).join(', '))
         } catch (e) { setError(e.message) }
       }, [])
 
@@ -201,7 +243,9 @@ window.__ModuleLoader__.load({
       })
 
       const doPack = () => run(async () => {
-        const result = await api('POST', '/pack', {})
+        const additionalEnvironmentNames = parseAdditionalEnvironmentNames(additionalEnvironmentNames)
+        await api('POST', '/settings', { includeEnvironment, additionalEnvironmentNames })
+        const result = await api('POST', '/pack', { includeEnvironment, additionalEnvironmentNames })
         await refresh()
         setNotice('打包完成：' + result.zipPath + '（' + result.fileCount + ' 个文件）')
       })
@@ -217,11 +261,18 @@ window.__ModuleLoader__.load({
       const doPreview = () => run(async () => {
         const plan = await api('POST', '/install/preview', { zipPath, keepExtras, onDiff })
         setPreviewPlan(plan)
+        setSelectedEnvironmentIds((plan.environmentPlan?.actions || [])
+          .filter((action) => action.selectable && action.selectedByDefault)
+          .map((action) => action.id))
         setNotice('预览完成，未写入任何目标。')
       })
 
       const doApply = () => run(async () => {
-        const result = await api('POST', '/install/external', { handle: previewPlan.handle, confirm: true })
+        const result = await api('POST', '/install/external', {
+          handle: previewPlan.handle,
+          confirm: true,
+          environmentActions: selectedEnvironmentIds,
+        })
         setPreviewPlan(null)
         setNotice(result.message + (result.logPath ? ' 日志：' + result.logPath : ''))
       })
@@ -253,6 +304,20 @@ window.__ModuleLoader__.load({
         h('div', { className: 'dcv-card' },
           h('div', { className: 'dcv-title' }, t('pack')),
           h('div', { className: 'dcv-sub' }, t('packHint')),
+          h('label', { className: 'dcv-check' },
+            h('input', {
+              type: 'checkbox', checked: includeEnvironment,
+              onChange: (e) => setIncludeEnvironment(e.target.checked),
+            }), t('includeEnvironment')),
+          h('div', { className: 'dcv-sub' }, t('environmentHint')),
+          h('div', { className: 'dcv-row' },
+            h('span', { className: 'dcv-label' }, t('additionalEnvironmentNames')),
+            h('input', {
+              className: 'dcv-input', value: additionalEnvironmentNames,
+              onChange: (e) => setAdditionalEnvironmentNames(e.target.value),
+              placeholder: 'MY_TOOL_HOME, ANOTHER_TOOL_ROOT',
+            }),
+          ),
           h('button', { className: 'dcv-btn', disabled: busy, onClick: doPack }, busy ? t('busy') : t('pack')),
         ),
         h('div', { className: 'dcv-card' },
@@ -325,6 +390,38 @@ window.__ModuleLoader__.load({
                     statusKey && h('span', { className: 'dcv-st' }, t(statusKey)),
                   )
                 })),
+            previewPlan.environmentPlan && h('div', { className: 'dcv-actions' },
+              h('div', { className: 'dcv-title' }, t('environmentChanges')),
+              previewPlan.environmentPlan.available === false
+                ? h('div', { className: 'dcv-warn' }, t('environmentUnavailable'))
+                : (previewPlan.environmentPlan.actions || []).length === 0
+                  ? h('div', { className: 'dcv-sub' }, t('environmentEmpty'))
+                  : (previewPlan.environmentPlan.actions || []).map((action) => {
+                      const checked = selectedEnvironmentIds.includes(action.id)
+                      const labelKey = {
+                        add: 'envAdd', conflict: 'envConflict', unchanged: 'envUnchanged',
+                        update: 'envUpdate', 'missing-runtime': 'envMissingRuntime',
+                        'missing-path': 'envMissingPath', 'skip-sensitive': 'envSensitive',
+                      }[action.action] || action.action
+                      return h('label', {
+                        className: 'dcv-check', key: action.id,
+                        style: { opacity: action.selectable ? 1 : 0.65 },
+                      },
+                        h('input', {
+                          type: 'checkbox', checked,
+                          disabled: !action.selectable,
+                          onChange: (e) => setSelectedEnvironmentIds((ids) => e.target.checked
+                            ? [...new Set([...ids, action.id])]
+                            : ids.filter((id) => id !== action.id)),
+                        }),
+                        h('span', { className: 'dcv-badge ' + action.action }, t(labelKey)),
+                        h('span', { className: 'dcv-rel' }, action.id),
+                        action.targetFile && h('span', { className: 'dcv-st' }, action.targetFile),
+                        action.missingPaths?.length > 0 && h('span', { className: 'dcv-st' }, action.missingPaths.join('; ')),
+                      )
+                    }),
+              h('div', { className: 'dcv-sub' }, t('environmentSelected') + ': ' + selectedEnvironmentIds.length),
+            ),
           ),
         ),
         error && h('div', { className: 'dcv-err' }, error),

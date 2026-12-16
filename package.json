@@ -1,6 +1,6 @@
 {
   "name": "dsh-vault",
-  "version": "1.3.0",
+  "version": "1.4.0",
   "license": "MIT",
   "repository": {
     "type": "git",
@@ -38,12 +38,14 @@
   "files": [
     "index.js",
     "client.js",
-    "lib",
-    "scripts",
+    "lib/*.js",
+    "scripts/*.ps1",
+    "scripts/*-cli.mjs",
+    "scripts/_test_*.mjs",
     "locale",
     "icon.svg",
     "cordis.patch.yml",
-    "docs",
+    "docs/DETAIL.md",
     "README.md",
     "DESIGN.md",
     "VERSION_LOG.md"

@@ -134,6 +134,11 @@ try {
       '--keepExtras', $keepValue,
       '--onDiff', $onDiffValue
     ) -join ' '
+    foreach ($environmentAction in @($cfg.environmentActions)) {
+      if (-not [string]::IsNullOrWhiteSpace([string]$environmentAction)) {
+        $argString += ' --environmentAction ' + ('"{0}"' -f ([string]$environmentAction).Replace('"', '\"'))
+      }
+    }
 
     $oldElectron = $env:ELECTRON_RUN_AS_NODE
     $env:ELECTRON_RUN_AS_NODE = '1'
@@ -202,6 +207,7 @@ try {
       '-BackupDir', [string]$cfg.backupDir
     )
     if ($cfg.keepExtras -eq $false) { $installArgs += '-DeleteExtras' } else { $installArgs += '-KeepExtras' }
+    foreach ($action in @($cfg.environmentActions)) { $installArgs += @('-EnvironmentAction', [string]$action) }
     & powershell.exe @installArgs
     $code = $LASTEXITCODE
   }
@@ -227,6 +233,16 @@ try {
   if ($cfg.restart -ne $false -and -not [string]::IsNullOrWhiteSpace([string]$cfg.dshExe)) {
     $dshExe = [string]$cfg.dshExe
     if (Test-Path -LiteralPath $dshExe -PathType Leaf) {
+      # The adapter writes user-scope registry values. Refresh this launcher's
+      # environment so the restarted DSH process inherits the new values.
+      foreach ($name in [Environment]::GetEnvironmentVariables('User').Keys) {
+        try { [Environment]::SetEnvironmentVariable([string]$name, [Environment]::GetEnvironmentVariable([string]$name, 'User'), 'Process') } catch { }
+      }
+      $machinePath = [Environment]::GetEnvironmentVariable('Path', 'Machine')
+      $userPath = [Environment]::GetEnvironmentVariable('Path', 'User')
+      if (-not [string]::IsNullOrWhiteSpace($userPath)) {
+        $env:Path = if ([string]::IsNullOrWhiteSpace($machinePath)) { $userPath } else { $machinePath + ';' + $userPath }
+      }
       if (-not [string]::IsNullOrWhiteSpace([string]$cfg.dshHome)) { $env:DSH_HOME = [string]$cfg.dshHome }
       if (-not [string]::IsNullOrWhiteSpace([string]$cfg.dshProfile)) { $env:DSH_PROFILE = [string]$cfg.dshProfile }
       Write-Host '正在重新启动 DSH...' -ForegroundColor Cyan

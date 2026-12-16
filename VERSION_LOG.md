@@ -1,5 +1,15 @@
 # VERSION_LOG — dsh-config-vault
 
+## v1.4.0 — 2026-12-16
+
+- 新增 Windows 非敏感用户环境预览与按项迁移。
+- 支持用户环境变量、User PATH、npm/pnpm/Git 用户配置及受限路径重写。
+- 排除 sessions、浏览器状态、凭证和密钥链数据。
+- 环境变更支持预览绑定、确认、回滚和旧 vault 兼容。
+- 独立安装器同步校验环境清单 schema 与哈希，拒绝被篡改的环境元数据。
+
+**影响范围**：打包 ZIP 新增可选 `environment/` 子树；工具、HTTP 路由、设置页和 CLI 增加环境采集/选择参数。省略 `environmentActions` 时保持旧行为，不修改环境。
+
 ## v1.3.0 — 2026-12-15
 
 **适配**：支持 DSH 0.3.0-rc.2 及后续 0.3.x。

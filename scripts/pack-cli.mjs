@@ -5,6 +5,8 @@
  *   DSH_VAULT_USER_HOME     absolute path to user-home (optional)
  *   DSH_VAULT_OUTPUT_DIR    absolute output directory (required)
  *   DSH_VAULT_LEVEL         deflate level 0-9 (default 1)
+ *   DSH_VAULT_INCLUDE_ENVIRONMENT  0 disables the Windows environment manifest
+ *   DSH_VAULT_ADDITIONAL_ENV_NAMES comma-separated allowlisted names
  */
 import fs from 'node:fs'
 import path from 'node:path'
@@ -12,6 +14,26 @@ import { fileURLToPath } from 'node:url'
 import { packVault } from '../lib/pack.js'
 
 const here = path.dirname(fileURLToPath(import.meta.url))
+const argv = process.argv.slice(2)
+const additionalNames = []
+let includeEnvironment = process.env.DSH_VAULT_INCLUDE_ENVIRONMENT !== '0'
+for (let i = 0; i < argv.length; i += 1) {
+  const arg = argv[i]
+  if (arg === '--no-environment') {
+    includeEnvironment = false
+  } else if (arg === '--environment-name') {
+    const name = argv[++i]
+    if (!name) {
+      console.error('--environment-name requires a value')
+      process.exit(2)
+    }
+    additionalNames.push(name)
+  } else {
+    console.error(`unknown argument: ${arg}`)
+    process.exit(2)
+  }
+}
+
 const outputDir = process.env.DSH_VAULT_OUTPUT_DIR
 if (!outputDir || !path.isAbsolute(outputDir)) {
   console.error('DSH_VAULT_OUTPUT_DIR must be an absolute path')
@@ -44,6 +66,14 @@ const result = await packVault({
   homes,
   installerPath,
   level: Number(process.env.DSH_VAULT_LEVEL || 1),
+  includeEnvironment,
+  additionalEnvironmentNames: [
+    ...(process.env.DSH_VAULT_ADDITIONAL_ENV_NAMES || '')
+      .split(',')
+      .map((name) => name.trim())
+      .filter(Boolean),
+    ...additionalNames,
+  ],
   onProgress: (e) => {
     if (e.phase === 'scan') console.log(`[scan] ${e.home}: ${e.fileCount} files`)
   },
