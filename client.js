@@ -243,9 +243,9 @@ window.__ModuleLoader__.load({
       })
 
       const doPack = () => run(async () => {
-        const additionalEnvironmentNames = parseAdditionalEnvironmentNames(additionalEnvironmentNames)
-        await api('POST', '/settings', { includeEnvironment, additionalEnvironmentNames })
-        const result = await api('POST', '/pack', { includeEnvironment, additionalEnvironmentNames })
+        const parsedEnvironmentNames = parseAdditionalEnvironmentNames(additionalEnvironmentNames)
+        await api('POST', '/settings', { includeEnvironment, additionalEnvironmentNames: parsedEnvironmentNames })
+        const result = await api('POST', '/pack', { includeEnvironment, additionalEnvironmentNames: parsedEnvironmentNames })
         await refresh()
         setNotice('打包完成：' + result.zipPath + '（' + result.fileCount + ' 个文件）')
       })
