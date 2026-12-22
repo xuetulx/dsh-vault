@@ -114,6 +114,7 @@ try {
   Write-Host ''
   Write-Host '开始安装（DSH 已停止）...' -ForegroundColor Cyan
   $startedAt = Get-Date
+  $resultVerified = $false
 
   if (-not [string]::IsNullOrWhiteSpace($nodeExe) -and (Test-Path -LiteralPath $nodeExe -PathType Leaf) -and (Test-Path -LiteralPath $nodeScript -PathType Leaf)) {
     # Node core supports the long paths in DSH's profiles/node_modules; the
@@ -181,10 +182,20 @@ try {
         Write-Host ("applied={0} errors={1} backupSkipped={2} skippedLocked={3}" -f `
           $result.applied, @($result.errors).Count, @($result.backupSkipped).Count, @($result.skippedLocked).Count)
         if ($result.reportPath) { Write-Host ("安装报告: {0}" -f $result.reportPath) }
-        if ($result.ok -eq $false -and $result.error) { Write-Warning $result.error }
+        if ($result.ok -eq $true) {
+          $resultVerified = $true
+        } else {
+          if ($result.error) { Write-Warning $result.error }
+          Write-Warning '安装核心未返回成功结果，DSH 不会自动重启。'
+          $code = 1
+        }
       } catch {
         Write-Warning ("无法读取安装结果: {0}" -f $_.Exception.Message)
+        $code = 1
       }
+    } elseif ($code -eq 0) {
+      Write-Warning '安装核心未生成结果文件，无法确认成功；DSH 不会自动重启。'
+      $code = 1
     }
     if ($code -ne 0 -and (Test-Path -LiteralPath $nodeErr -PathType Leaf)) {
       $tail = Get-Content -LiteralPath $nodeErr -Tail 30 -Encoding UTF8
@@ -210,10 +221,12 @@ try {
     foreach ($action in @($cfg.environmentActions)) { $installArgs += @('-EnvironmentAction', [string]$action) }
     & powershell.exe @installArgs
     $code = $LASTEXITCODE
+    if ($code -eq 0) { $resultVerified = $true }
   }
   Write-Host ''
 
-  if ($code -ne 0) {
+  $installSucceeded = ($code -eq 0 -and $resultVerified)
+  if (-not $installSucceeded) {
     Write-Warning ("安装器返回 {0}；请查看上方输出和报告。" -f $code)
   } else {
     Write-Host '安装完成。' -ForegroundColor Green
@@ -226,8 +239,12 @@ try {
   if ($reports.Count -gt 0) {
     $latest = $reports | Sort-Object LastWriteTime -Descending | Select-Object -First 1
     Write-Host ("安装报告: {0}" -f $latest.FullName)
-  } elseif ($code -ne 0) {
-    throw '安装失败且未生成 restore-report；DSH 不会自动重启。'
+  }
+  if (-not $installSucceeded) {
+    throw '安装失败或结果未确认；DSH 不会自动重启。'
+  }
+  if ($reports.Count -eq 0) {
+    throw '安装器报告成功但未生成 restore-report；DSH 不会自动重启。'
   }
 
   if ($cfg.restart -ne $false -and -not [string]::IsNullOrWhiteSpace([string]$cfg.dshExe)) {
