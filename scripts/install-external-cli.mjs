@@ -97,8 +97,8 @@ try {
     environmentActions,
   })
 
-  const ok = result.errors.length === 0
-  const payload = { ok, ...result, summaryPlan: plan.summary }
+  const ok = result.ok === true
+  const payload = { ...result, ok, summaryPlan: plan.summary }
   writeResult(payload)
   console.log(JSON.stringify({
     ok,

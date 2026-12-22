@@ -36,6 +36,20 @@ function Get-StatePath([string]$Name) {
   return (Join-Path $StateDir $Name)
 }
 
+function Get-Sha256File([string]$Path) {
+  $stream = [System.IO.File]::OpenRead($Path)
+  try {
+    $sha = [System.Security.Cryptography.SHA256]::Create()
+    try {
+      return [System.BitConverter]::ToString($sha.ComputeHash($stream)).Replace('-', '').ToLowerInvariant()
+    } finally {
+      $sha.Dispose()
+    }
+  } finally {
+    $stream.Dispose()
+  }
+}
+
 function Read-StateMap([string]$Name) {
   $file = Get-StatePath $Name
   if (-not $file -or -not (Test-Path -LiteralPath $file)) { return @{} }
@@ -188,7 +202,7 @@ function Get-RollbackItem($Action) {
     'path-rewrite' {
       if (-not (Test-Path -LiteralPath $Action.targetFile)) { throw "Path rewrite target not found: $($Action.targetFile)" }
       $backupDir = Split-Path -Parent $RollbackFile
-      $id = (Get-FileHash -LiteralPath $Action.targetFile -Algorithm SHA256).Hash.ToLowerInvariant()
+      $id = Get-Sha256File $Action.targetFile
       $backup = Join-Path $backupDir "$id.bak"
       Copy-Item -LiteralPath $Action.targetFile -Destination $backup -Force
       return [ordered]@{

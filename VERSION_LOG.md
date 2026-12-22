@@ -1,5 +1,20 @@
 # VERSION_LOG — dsh-config-vault
 
+## v1.4.1 — 2026-12-22
+
+**修复**：安装成功判定失真、环境适配器失败被掩盖，以及环境清单可选字段的边界。
+
+- `lib/install.js`：`applyInstall` 返回真实 `ok`——仅当文件动作无错误且环境步骤未返回 `ok:false`。环境适配器结构化失败仍保留 `reportPath`、`environment` 与落盘结果，不再出现“报告已失败但调用返回成功”。
+- `lib/tools.js` / `lib/routes.js`：`vault_install` 透传真实 `ok`；HTTP `/install/apply` 对失败返回 500，不再覆盖为硬编码成功。预览句柄绑定与默认保留额外文件的策略不变。
+- `scripts/install-cli.mjs`：直装把预览句柄传入执行阶段；失败时退出码 1。`scripts/install-external-cli.mjs` 以核心返回的 `ok` 作为成功条件并写失败结果。
+- `scripts/install-console.ps1`：只有退出码 0、结果可读且 `ok:true`、存在 restore-report 才自动重启；任何失败/结果缺失保留警告和证据并非零退出，禁止自动拉起 DSH。保持 PowerShell 5.1 兼容与 UTF-8 BOM。
+- `lib/environment-plan.js`：当前环境对象的可选数组字段 `userEnvironment` / `pathEntries` / `runtimes` 对 `null`/缺失按空数组处理；标量等非数组输入明确报错。当前环境整体缺失仍安全降级为预览不可用。
+- `tests/restore-reliability.test.mjs`：补缺失嵌套目录创建、`keepExtras:false` 删除、可选环境字段、环境适配器 `ok:false` 落盘与非零退出场景。文档同步 README、docs/DETAIL.md，并在历史 DESIGN.md 顶部标明现行规范。
+
+**验证**：环境预览/合并与恢复可靠性共 24 项，23 通过、1 项因沙箱阻止 PowerShell 子进程而明确跳过；旧版独立回归全部通过。独立 CLI 成功与人为写入失败用真实退出码和报告手工核对；受限 PowerShell 终端的失败路径返回非零且确认不自动重启。跳过项未计作通过。
+
+**影响范围**：`vault_install` 返回对象新增真实 `ok`（原调用方若只检查返回值而非 `ok` 不受影响）；HTTP 失败状态码由 200 改为 500；外部控制台失败不再自动重启。vault 格式、CLI 参数与正常成功路径保持兼容。
+
 ## v1.4.0 — 2026-12-16
 
 - 新增 Windows 非敏感用户环境预览与按项迁移。

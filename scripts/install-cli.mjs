@@ -85,6 +85,7 @@ async function runDirectInstall() {
       : null
     const result = await applyInstall(plan, {
       confirm: true,
+      expectedHandle: plan.handle,
       backupRoot: path.resolve(optionValue('--backup-root', path.join(os.tmpdir(), 'dsh-vault-backups'))),
       environmentActions,
       currentEnvironment: freshEnvironment,
@@ -92,6 +93,7 @@ async function runDirectInstall() {
     const resultFile = optionValue('--result-file')
     if (resultFile) fs.writeFileSync(resultFile, `${JSON.stringify(result, null, 2)}\n`, 'utf8')
     console.log(JSON.stringify(result, null, 2))
+    if (result.ok !== true) process.exitCode = 1
   } finally {
     fs.rmSync(workDir, { recursive: true, force: true })
   }

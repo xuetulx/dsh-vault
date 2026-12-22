@@ -1,6 +1,6 @@
 /**
  * dsh-vault — Host plugin entry.
- * 版本: v1.3.0
+ * 版本: v1.4.1
  * Registers four Agent tools and the settings-page HTTP routes; all behavior
  * lives in lib/.
  *

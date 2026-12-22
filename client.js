@@ -1,6 +1,6 @@
 /**
  * dsh-config-vault — Browser half: the settings-page panel.
- * 版本: v1.3.0
+ * 版本: v1.4.1
  *
  * Runs in the Web client via window.__ModuleLoader__.load. The factory's `id`
  * must equal the package name. All work is delegated to the Host HTTP routes
