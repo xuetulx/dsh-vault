@@ -59,6 +59,20 @@ function Get-Sha256Text([string]$Text) {
   }
 }
 
+function Get-Sha256File([string]$Path) {
+  $stream = [System.IO.File]::OpenRead($Path)
+  try {
+    $sha = [System.Security.Cryptography.SHA256]::Create()
+    try {
+      return [System.BitConverter]::ToString($sha.ComputeHash($stream)).Replace('-', '').ToLowerInvariant()
+    } finally {
+      $sha.Dispose()
+    }
+  } finally {
+    $stream.Dispose()
+  }
+}
+
 function Get-RewriteCandidates([string]$SourcePath, [string[]]$Roots) {
   $candidates = New-Object System.Collections.ArrayList
   if ([string]::IsNullOrWhiteSpace($SourcePath)) { return $candidates.ToArray() }
@@ -89,7 +103,7 @@ function Get-RewriteCandidates([string]$SourcePath, [string[]]$Roots) {
         $count = [regex]::Matches($text, [regex]::Escape($SourcePath)).Count
         if ($slashSource -ne $SourcePath) { $count += [regex]::Matches($text, [regex]::Escape($slashSource)).Count }
         if ($count -le 0) { continue }
-        $sha = (Get-FileHash -LiteralPath $entry.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
+        $sha = Get-Sha256File $entry.FullName
         [void]$candidates.Add([pscustomobject]@{
           targetFile = $entry.FullName
           sourcePath = $SourcePath

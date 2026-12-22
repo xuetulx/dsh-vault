@@ -34,3 +34,13 @@
 - 验证结果：目标回归 `node --test --test-isolation=none tests/restore-reliability.test.mjs tests/environment-plan.test.mjs tests/install-environment.test.mjs tests/environment-apply.test.mjs` 为 24 项中 23 通过、1 项因沙箱阻止 Node 创建 PowerShell 子进程而明确跳过；旧版 `node scripts/_test_vault.mjs` 输出 ALL TESTS PASSED。独立 CLI 已由真实临时目录手工核验：成功退出 0；把目标路径故意变成目录触发写入错误时退出 1、`ok:false`、报告仍生成。受限环境中的跳过未计作通过。
 - 文档 UTF-8 解码无替换字符；过时关键词（旧 `E:\aidata` 示例、sessions 保留、v1.1 唯一版本提示等）不再命中；package、index、client 版本均为 1.4.1。
 - `npm pack --dry-run` 发现本地备份 `README.md.bak` 即使不在 `files` 白名单也会随 README 自动进包；将工作树内 43 个 `.bak*` 备份原样移到同级临时备份目录（不提交），工作树内残留 0，随后重跑打包清单验证。
+
+## 2026-12-22 完整回归补齐（放宽沙箱后）
+
+- 在完全访问环境运行全部 13 个测试文件，54 项中 51 通过、3 失败；之前的跳过项已通过（真实 PowerShell 子进程验证失败不重启），但暴露出两条原环境覆盖不到的旧环境同步路径：独立规划器对 `rewrite:*` 动作报 `Unknown environment action`，以及 PowerShell 用户环境应用/回滚时报 `Get-FileHash` 不可用。先记录再定位，不把 51 通过当作全套通过。
+
+- 定位：两处失败同源，`scripts/environment-plan.ps1` 在收集重写候选时调用 `Get-FileHash` 且置于吞异常的 `try/catch`，命令不可用时静默丢弃候选，最终才表现为未知动作；`scripts/adapt-environment.ps1` 在备份重写文件时直接调用同一命令。它们让纯 .NET 脚本依赖 PowerShell 模块自动加载，在 `-NoProfile -NonInteractive` 的 Node 子进程里不稳定。
+- 改动点：两份脚本各自增加自包含的 SHA-256 文件流辅助函数（`[IO.File]::OpenRead` + `SHA256.Create()` + `BitConverter`，finally 释放流和哈希对象），分别替换候选哈希与回滚备份名处的 `Get-FileHash`；算法/摘要格式（小写十六进制）不变，不引入依赖。现有真实 PowerShell 回归已覆盖两条路径，随后重跑全套。
+- 验证结果：完整 13 个测试文件重跑，`tests 54 / pass 54 / fail 0 / skipped 0`，三条真实 PowerShell 用例（standalone planner、isolated apply、rollback）均转绿；失败到通过对应文件流哈希替换。随后另立提交，避免把测试修复混入上一版功能提交。
+- 差异复核发现补丁工具去掉了两份 `.ps1` 文件首行的 UTF-8 BOM（diff 首行多出 BOM 删除）；按本机编码规范仅重写文件编码为 UTF-8 with BOM，不改脚本内容，再检查 `git diff --check`、BOM 与前缀。`npm pack --dry-run` 首次在沙箱内因 `npm-cache` EPERM 失败，换用工作树缓存复验，不视为代码失败。
+- 最终复核：两份脚本字节前缀均为 `EF BB BF`，`git diff --check` 通过；工作树缓存 dry-run 成功，`dsh-vault-1.4.1.tgz` 清单 36 文件 / 283713 字节，包含两份修复脚本，仍不含 `.bak`、`DEV_LOG.md`、`.settings.json`；临时缓存已清理。BOM 恢复后最终全套再次 `54/54` 通过，准备以独立修复提交送往功能分支。
