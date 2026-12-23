@@ -1,0 +1,5 @@
+.ai_audit.log
+**/.ai_audit.log
+*.bak
+**/*.bak
+docs/superpowers/

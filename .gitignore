@@ -1,0 +1,23 @@
+# dependencies
+node_modules/
+
+# build output
+dist/
+build/
+
+# backup archives produced by vault_pack
+*.zip
+*.tar.gz
+backups/
+*.bak
+*.bak.*
+
+# runtime logs / audit trail
+*.log
+.dsh-tmp/
+
+# local env & OS noise
+.env
+.env.*
+.DS_Store
+Thumbs.db

@@ -1,0 +1,10 @@
+{
+  "name": "DSH Config Vault",
+  "description": "Pack the running DSH config into a self-contained zip and load it into the CURRENT DSH config folder (never the old paths recorded in the vault).",
+  "tools": {
+    "vault_pack": "Pack the running DSH config into a zip",
+    "vault_list": "List existing vault zips",
+    "vault_install_preview": "Preview a load into the current DSH (zero writes)",
+    "vault_install": "Back up the current target then load"
+  }
+}

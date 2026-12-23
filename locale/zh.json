@@ -1,0 +1,10 @@
+{
+  "name": "DSH 配置保险库",
+  "description": "打包当前 DSH 配置为自包含 zip，并加载到当前运行的 DSH 配置目录（不使用备份中的旧路径）。",
+  "tools": {
+    "vault_pack": "打包当前 DSH 配置为 zip",
+    "vault_list": "列出已有备份包",
+    "vault_install_preview": "预览加载到当前 DSH（零写入）",
+    "vault_install": "先备份当前目标再加载"
+  }
+}
