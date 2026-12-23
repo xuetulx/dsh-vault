@@ -20,6 +20,8 @@ import os from 'node:os'
 import path from 'node:path'
 import { previewInstall, applyInstall } from '../lib/install.js'
 import { collectCurrentEnvironmentBestEffort, collectEnvironment } from '../lib/environment-collect.js'
+import { requiresPluginDriver } from '../lib/plugin-catalog.js'
+import { createExternalPluginDriver } from '../lib/plugin-drivers.js'
 
 function parseArgs(argv) {
   const out = {}
@@ -89,12 +91,21 @@ try {
   const plan = previewInstall({ zipPath, workDir, targetHomes, keepExtras, onDiff, currentEnvironment })
 
   console.log('[2/3] 正在备份当前配置并写入目标目录...')
+  const pluginDriver = requiresPluginDriver(plan.pluginPlan)
+    ? createExternalPluginDriver({
+        profile: args.profile || process.env.DSH_PROFILE || plan.pluginCatalog?.profile,
+        profileDir: args.profileDir || plan.targetProfileDir || process.env.DSH_PROFILE_DIR,
+        installDir: args.installDir || process.env.DSH_INSTALL_DIR ||
+          (process.resourcesPath ? path.join(process.resourcesPath, 'app.asar') : ''),
+      })
+    : null
   const result = await applyInstall(plan, {
     confirm: true,
     expectedHandle: plan.handle,
     backupRoot,
     currentEnvironment: environmentActions.length > 0 ? await collectEnvironment() : null,
     environmentActions,
+    pluginDriver,
   })
 
   const ok = result.ok === true

@@ -8,6 +8,7 @@
  */
 import { createTools } from './lib/tools.js'
 import { createRoutes } from './lib/routes.js'
+import { createServicePluginDriver } from './lib/plugin-drivers.js'
 import { fileURLToPath } from 'node:url'
 import path from 'node:path'
 
@@ -26,14 +27,31 @@ export function apply(ctx, config) {
     userHome: config?.userHome || process.env.DSH_USER_HOME || '',
     outputDir: config?.outputDir || '',
     deflateLevel: config?.deflateLevel ?? 1,
+    profile: config?.profile || process.env.DSH_PROFILE || '',
+    profileDir: config?.profileDir || process.env.DSH_PROFILE_DIR || '',
+    installDir: config?.installDir || process.env.DSH_INSTALL_DIR || '',
   }
   const installerPath = path.resolve(path.dirname(fileURLToPath(import.meta.url)), 'scripts', 'install.ps1')
+  let pluginManager = null
+  const getPluginDriver = () => pluginManager ? createServicePluginDriver(pluginManager) : null
+
+  // The manager may appear/reload after this plugin. Keep a live reference and
+  // build a fresh adapter for each apply so a replaced service is never stale.
+  ctx.inject(['pluginManager'], (child) => {
+    child.effect(() => {
+      const service = child.pluginManager
+      pluginManager = service
+      return () => {
+        if (pluginManager === service) pluginManager = null
+      }
+    }, 'config-vault: plugin-manager')
+  })
 
   // 1) Agent tools — wait for the optional `tools` service instead of taking a
   // snapshot, and re-register if that service is replaced.
   ctx.inject(['tools'], (ctx) => {
     ctx.effect(() => {
-      const disposers = createTools(cfg).map((def) => ctx.tools.register(def))
+      const disposers = createTools(cfg, { getPluginDriver }).map((def) => ctx.tools.register(def))
       return () => {
         for (const d of disposers.reverse()) d?.()
       }
@@ -45,7 +63,7 @@ export function apply(ctx, config) {
   // before it exists loses the routes until the next reload.
   ctx.inject(['webServer'], (ctx) => {
     ctx.effect(() => {
-      const { routes, dispose } = createRoutes(cfg, installerPath)
+      const { routes, dispose } = createRoutes(cfg, installerPath, { getPluginDriver })
       const routeDisposers = routes.map((route) => ctx.webServer.register(route))
       return () => {
         for (const d of routeDisposers.reverse()) d?.()

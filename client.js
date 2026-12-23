@@ -39,6 +39,24 @@ window.__ModuleLoader__.load({
         'envMissingPath': '缺少路径',
         'envSensitive': '敏感·跳过',
         'envRuntime': '运行时',
+        'pluginChanges': '插件同步',
+        'pluginEmpty': '（目标插件已符合记录，无需变更）',
+        'pluginActKeep': '保留',
+        'pluginActInstall': '安装',
+        'pluginActReplace': '重装',
+        'pluginActEnable': '启用',
+        'pluginActDisable': '停用',
+        'pluginActUnavailable': '不可迁移',
+        'pluginReasonCurrent': '已是记录版本',
+        'pluginReasonTargetNewer': '目标版本较新，保留',
+        'pluginReasonTargetOlder': '目标版本较旧，重装',
+        'pluginReasonVersionMismatch': '版本不一致，重装',
+        'pluginReasonMissing': '目标未安装',
+        'pluginReasonDeclared': '已声明但包缺失，重装修复',
+        'pluginReasonSourceOnly': '来源仅记录，保留已安装包',
+        'pluginReasonSelection': '按记录调整启用状态',
+        'pluginEnabled': '启用',
+        'pluginDisabled': '停用',
         'loadZip': '选择备份加载文件',
         'preview': '预览安装',
         'apply': '确认安装（外部控制台）',
@@ -92,6 +110,24 @@ window.__ModuleLoader__.load({
         'envMissingPath': 'missing path',
         'envSensitive': 'sensitive · skipped',
         'envRuntime': 'runtime',
+        'pluginChanges': 'Plugin sync',
+        'pluginEmpty': '(target plugins already match the record — no changes)',
+        'pluginActKeep': 'keep',
+        'pluginActInstall': 'install',
+        'pluginActReplace': 'replace',
+        'pluginActEnable': 'enable',
+        'pluginActDisable': 'disable',
+        'pluginActUnavailable': 'not portable',
+        'pluginReasonCurrent': 'already at the recorded version',
+        'pluginReasonTargetNewer': 'target is newer; keep it',
+        'pluginReasonTargetOlder': 'target is older; replace it',
+        'pluginReasonVersionMismatch': 'version differs; replace it',
+        'pluginReasonMissing': 'not installed in target',
+        'pluginReasonDeclared': 'declared but package missing; reinstall it',
+        'pluginReasonSourceOnly': 'source recorded only; keep installed package',
+        'pluginReasonSelection': 'apply recorded enabled state',
+        'pluginEnabled': 'enabled',
+        'pluginDisabled': 'disabled',
         'loadZip': 'Choose backup file to load',
         'preview': 'Preview install',
         'apply': 'Confirm install (external console)',
@@ -189,6 +225,10 @@ window.__ModuleLoader__.load({
 .dcv-badge.unchanged{background:#555;color:#fff}
 .dcv-badge.delete{background:#c62828;color:#fff}
 .dcv-badge.skip-diff{background:#ef6c00;color:#fff}
+.dcv-badge.install,.dcv-badge.enable{background:#2e7d32;color:#fff}
+.dcv-badge.replace,.dcv-badge.disable{background:#1565c0;color:#fff}
+.dcv-badge.keep{background:#555;color:#fff}
+.dcv-badge.unavailable{background:#c62828;color:#fff}
 .dcv-rel{font-family:monospace;word-break:break-all;flex:1}
 .dcv-st{font-size:10px;opacity:.7;white-space:nowrap}
 `
@@ -200,6 +240,22 @@ window.__ModuleLoader__.load({
     const STATUS_LABEL_KEY = {
       identical: 'stIdentical', different: 'stDifferent',
       'missing-in-target': 'stMissing', locked: 'stLocked',
+    }
+    const PLUGIN_ACTION_LABEL_KEY = {
+      keep: 'pluginActKeep', install: 'pluginActInstall', replace: 'pluginActReplace',
+      enable: 'pluginActEnable', disable: 'pluginActDisable', unavailable: 'pluginActUnavailable',
+    }
+    const PLUGIN_REASON_LABEL_KEY = {
+      current: 'pluginReasonCurrent',
+      'target-newer': 'pluginReasonTargetNewer',
+      'target-newer-selection': 'pluginReasonTargetNewer',
+      'target-older': 'pluginReasonTargetOlder',
+      'version-mismatch': 'pluginReasonVersionMismatch',
+      'missing-in-target': 'pluginReasonMissing',
+      'declared-but-not-installed': 'pluginReasonDeclared',
+      'source-only-match': 'pluginReasonSourceOnly',
+      'equivalent-version': 'pluginReasonSelection',
+      selection: 'pluginReasonSelection',
     }
 
     function VaultSection({ t, pickDir }) {
@@ -247,7 +303,8 @@ window.__ModuleLoader__.load({
         await api('POST', '/settings', { includeEnvironment, additionalEnvironmentNames: parsedEnvironmentNames })
         const result = await api('POST', '/pack', { includeEnvironment, additionalEnvironmentNames: parsedEnvironmentNames })
         await refresh()
-        setNotice('打包完成：' + result.zipPath + '（' + result.fileCount + ' 个文件）')
+        setNotice('打包完成：' + result.zipPath + '（' + result.fileCount + ' 个文件' +
+          (result.plugins ? '；已记录插件 ' + result.plugins.count + ' 个' : '') + '）')
       })
 
       const [zipList, setZipList] = useState([])
@@ -421,6 +478,26 @@ window.__ModuleLoader__.load({
                       )
                     }),
               h('div', { className: 'dcv-sub' }, t('environmentSelected') + ': ' + selectedEnvironmentIds.length),
+            ),
+            previewPlan.pluginPlan && h('div', { className: 'dcv-actions' },
+              h('div', { className: 'dcv-title' }, t('pluginChanges') + ' · ' + previewPlan.pluginPlan.profile),
+              (previewPlan.pluginPlan.actions || []).length === 0
+                ? h('div', { className: 'dcv-sub' }, t('pluginEmpty'))
+                : (previewPlan.pluginPlan.actions || []).map((a, i) => {
+                    const actionKey = PLUGIN_ACTION_LABEL_KEY[a.action] || a.action
+                    const reasonKey = PLUGIN_REASON_LABEL_KEY[a.reason]
+                    return h('div', { className: 'dcv-act', key: 'plugin:' + a.name + ':' + i },
+                      h('span', { className: 'dcv-badge ' + a.action }, t(actionKey)),
+                      h('span', { className: 'dcv-rel' },
+                        a.name + '  ' + (a.targetVersion || '—') + ' → ' + a.desiredVersion),
+                      h('span', { className: 'dcv-st' }, a.enabled ? t('pluginEnabled') : t('pluginDisabled')),
+                      reasonKey
+                        ? h('span', { className: 'dcv-st' }, t(reasonKey))
+                        : a.reason && h('span', { className: 'dcv-st' }, a.reason),
+                    )
+                  }),
+              (previewPlan.pluginPlan.warnings || []).map((warning, i) =>
+                h('div', { className: 'dcv-warn', key: 'pw' + i }, warning)),
             ),
           ),
         ),

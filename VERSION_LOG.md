@@ -1,5 +1,20 @@
 # VERSION_LOG — dsh-config-vault
 
+## v1.5.0 — 2026-12-23
+
+**功能**：插件迁移从“复制插件代码和 pnpm 产物”改为“记录插件目录 + 由目标 DSH 安装器重装/校准”。适合只同步插件选择、让目标环境自己生成属于安装器的文件。
+
+- 新增 `lib/plugin-catalog.js`：活动 profile 直接依赖中筛选已安装的 `dsh.bundle`；记录精确版本、可移植来源、安装规格、启用选择和非受管偏好；registry 固定精确版本，Git/HTTP(S) 保留原始规格，本地/workspace/凭证来源不可移植；只排除活动 profile 的 `node_modules/`、`.plugin-manager/`、`package.json` 及锁/工作区/`.npmrc`，归档写 `manifest.plugins`（`dsh-plugin-catalog/1`）。偏好合并剥离 `dependencies`、`scripts`、`engines`、`dsh.profile` 等安装器字段。
+- 新增 `lib/plugin-drivers.js`：进程内驱动使用 `pluginManager` 的安装、移除、启停与 `updateBundle` 事务，校验嵌套失败和期望版本并在成功更新后校准选择；外部冷安装驱动加载目标 DSH 自带 pnpm 命令和 manifest API，不复制任何插件产物。旧版更新遇到未固定来源或不可用事务时仅在目标仍旧于记录版本时回退卸载→安装；并发升级到更新版本会拒绝降级。
+- `lib/install.js`：预览给出逐插件版本对照与动作；应用前重读目标并比对插件状态指纹；先完成插件步骤与读盘版本/选择核验，成功后才合并非受管偏好；任何插件或偏好错误令安装失败，不返回假 `ok:true`。
+- `lib/pack.js` / `lib/tools.js` / `lib/routes.js` / `client.js` / `scripts/install-external-cli.mjs`：打包结果/设置预览展示目录、动作和原因；外部控制台 Node 核心注入目标 DSH 插件驱动；独立 PowerShell 安装器拒绝含插件目录的 vault，避免声称完整迁移却漏插件。旧式无 `manifest.plugins` 的归档保留原文件加载行为。
+- 边界加固：目标侧只有包在 profile 的直接 `dependencies` 中且确实提供 `dsh.bundle` 才视为已安装；profile 名校验拒绝 `.`、`..`、点前缀和尾点；来源 URL 的内嵌凭据检测覆盖 fragment/分号参数；偏好原子替换失败时清理临时文件。
+- 文档同步 `README.md`、`docs/DETAIL.md`：区分插件目录与旧式文件备份，说明版本计划、来源可移植性、偏好/失败/核验边界及新机使用方式。`package.json` 升版至 1.5.0。
+
+**验证**：`node --test "tests/*.test.mjs"` 81/81 通过、0 跳过（需允许子进程；含目录/驱动/集成新增用例 28 项）。另用本机 DSH Electron 运行环境确认 `resourcesPath` 可用，`loadPluginOperations` 可加载 `runPluginCommand` 与 `saveManifest`。未在真实目标机执行会退出当前 DSH 的完整外部重启/重装演练，未将该演练计作通过。
+
+**影响范围**：新打出的活动 profile 归档不再包含插件源码、依赖树及锁文件，新增 `manifest.plugins`；安装时会产生真实 pnpm/DSH 插件安装动作，需要目标 DSH 可用且联网取得 registry/Git/URL 来源。本地或 workspace 插件若不满足目标同版本已装条件会明确报不可迁移。独立 `install.ps1` 以及无驱动的 Node 直装不能完成新式目录迁移；旧归档加载语义不变。
+
 ## v1.4.1 — 2026-12-22
 
 **修复**：安装成功判定失真、环境适配器失败被掩盖，以及环境清单可选字段的边界。

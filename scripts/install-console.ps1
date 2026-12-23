@@ -158,6 +158,13 @@ try {
       $psi.StandardErrorEncoding = [System.Text.Encoding]::UTF8
       $psi.WorkingDirectory = Split-Path -Parent $nodeExe
       $psi.EnvironmentVariables['ELECTRON_RUN_AS_NODE'] = '1'
+      foreach ($envName in @('dshHome', 'dshProfile', 'dshProfileDir', 'dshInstallDir')) {
+        $envValue = [string]$cfg.$envName
+        if (-not [string]::IsNullOrWhiteSpace($envValue)) {
+          $targetName = 'DSH_' + ($envName.Substring(3) -creplace '([a-z])([A-Z])', '$1_$2').ToUpperInvariant()
+          $psi.EnvironmentVariables[$targetName] = $envValue
+        }
+      }
       $proc = [System.Diagnostics.Process]::Start($psi)
       if ($null -eq $proc) { throw '无法启动 Node 安装核心' }
       $stderrTask = $proc.StandardError.ReadToEndAsync()

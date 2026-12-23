@@ -131,6 +131,9 @@ $manifestPath = Join-Path $work 'manifest.json'
 if (-not (Test-Path -LiteralPath $manifestPath)) { throw 'vault 缺少 manifest.json' }
 $manifest = Get-Content -LiteralPath $manifestPath -Raw -Encoding UTF8 | ConvertFrom-Json
 if ($manifest.format -ne 'dsh-config-vault/1') { throw "不支持的 vault 格式: $($manifest.format)" }
+if ($manifest.PSObject.Properties.Name -contains 'plugins' -and $null -ne $manifest.plugins) {
+  throw '此 vault 含插件目录，必须由 DSH 插件安装器或 Node 版安装器同步；PowerShell 回退不直接复制插件文件。'
+}
 
 function Get-FileSha256([string]$path) {
   $sha = [System.Security.Cryptography.SHA256]::Create()

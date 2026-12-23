@@ -1,6 +1,6 @@
 {
   "name": "dsh-vault",
-  "version": "1.4.1",
+  "version": "1.5.0",
   "license": "MIT",
   "repository": {
     "type": "git",
@@ -11,7 +11,7 @@
     "url": "https://github.com/xuetulx/dsh-vault/issues"
   },
   "type": "module",
-  "description": "Backup, vault packaging and restore installer for DSH config environments. Packs the running DSH config root into a self-contained zip with a PowerShell installer; restores into the CURRENT DSH home (never the old recorded paths), pre-backs-up the target, overlays by default (optional exact sync), and protects credentials.",
+  "description": "Backup, vault packaging and restore installer for DSH config environments. Packs the running DSH config root into a self-contained zip, records installed DSH plugins so the target DSH installer can reinstall and reconcile versions instead of copying plugin code, restores into the CURRENT DSH home (never old recorded paths), overlays by default (optional exact sync), and protects credentials.",
   "icon": "./icon.svg",
   "keywords": ["dsh", "deepseek-harness", "dsh-plugin", "backup", "restore", "migration", "config-vault"],
   "main": "./index.js",

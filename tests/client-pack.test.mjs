@@ -104,3 +104,51 @@ test('pack button parses extra environment names without a TDZ error', async () 
     'MY_TOOL_HOME', 'ANOTHER_TOOL_ROOT',
   ])
 })
+
+test('preview renders plugin actions with versions, reasons and warnings', () => {
+  const plan = {
+    handle: 'preview-handle',
+    targetHomes: [],
+    sourceHomes: [],
+    summary: { identical: 0, different: 0, missingInTarget: 0, delete: 0, unchanged: 0 },
+    actions: [],
+    environmentPlan: null,
+    pluginPlan: {
+      schema: 'dsh-plugin-catalog/1',
+      profile: 'desktop',
+      actions: [
+        {
+          name: 'old-plugin', action: 'replace', reason: 'target-older',
+          targetVersion: '0.9.0', desiredVersion: '1.0.0', enabled: true,
+        },
+        {
+          name: 'local-plugin', action: 'unavailable', reason: '本地路径/工作区插件不能跨机器迁移',
+          targetVersion: null, desiredVersion: '0.1.0', enabled: false,
+        },
+      ],
+      warnings: ['target plugin catalog warning'],
+      summary: { keep: 0, install: 0, replace: 1, enable: 0, disable: 0, unavailable: 1 },
+    },
+  }
+  const { tree } = renderVaultSection({
+    fetchImpl: async () => { throw new Error('render must not fetch') },
+    stateOverrides: { 8: plan },
+  })
+  const texts = []
+  const visit = (node) => {
+    if (typeof node === 'string' || typeof node === 'number') {
+      texts.push(String(node))
+      return
+    }
+    if (Array.isArray(node)) return node.forEach(visit)
+    for (const child of node?.children || []) visit(child)
+  }
+  visit(tree)
+  const rendered = texts.join('|')
+  assert.match(rendered, /pluginChanges/)
+  assert.match(rendered, /pluginActReplace/)
+  assert.match(rendered, /old-plugin {2}0\.9\.0 → 1\.0\.0/)
+  assert.match(rendered, /pluginReasonTargetOlder/)
+  assert.match(rendered, /pluginActUnavailable/)
+  assert.match(rendered, /target plugin catalog warning/)
+})
